@@ -112,9 +112,11 @@ main{max-width:1200px;margin:auto;padding:18px 20px 60px;}
   <div class="filtres">
     <input id="fCerca" placeholder="Cercar pou, DevEUI, nota…" oninput="aplicar()">
     <select id="fVigilant" onchange="aplicar()"></select>
+    <select id="fIlla" onchange="aplicar()"></select>
     <select id="fInstalador" onchange="aplicar()"></select>
     <select id="fEstat" onchange="aplicar()">
       <option value="">Tots els estats</option>
+      <option value="ok">Sense incidències</option>
       <option value="pendent">Pendents</option>
       <option value="reobert">Reoberts (nou problema)</option>
       <option value="seguiment">En seguiment</option>
@@ -180,6 +182,7 @@ let mapa = null, capaMarcadors = null, marcadors = {}, marcaPendent = null;
 const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function estatDe(p){
+  if (!p.issues.length && !p.mark) return "ok";
   if (p.tractat) return "tractat";
   if (p.reobert) return "reobert";
   if (p.mark && p.mark.estat === "seguiment") return "seguiment";
@@ -223,18 +226,21 @@ function omplirFiltres(){
   omplirSelect("fVigilant", "Tots els vigilants", Object.keys(vig).sort().map(k => ({v:k, t:k+" ("+vig[k]+")"})));
   const ins = comptar(p => p.instalador || "(sense instal·lador)");
   omplirSelect("fInstalador", "Tots els instal·ladors", Object.keys(ins).sort().map(k => ({v:k, t:k+" ("+ins[k]+")"})));
+  const ill = comptar(p => p.illa || "Altres");
+  omplirSelect("fIlla", "Totes les illes", Object.keys(ill).sort().map(k => ({v:k, t:k+" ("+ill[k]+")"})));
   const tip = {}; dades.forEach(p => p.issues.forEach(i => { tip[i.code] = (tip[i.code]||0)+1; }));
   omplirSelect("fTipus", "Tots els problemes", Object.keys(tip).sort((a,b)=>tip[b]-tip[a]).map(k => ({v:k, t:(TIPUS[k]||k)+" ("+tip[k]+")"})));
 }
 
 function aplicar(){
   const q = document.getElementById("fCerca").value.trim().toLowerCase();
-  const fv = document.getElementById("fVigilant").value, fi = document.getElementById("fInstalador").value;
+  const fv = document.getElementById("fVigilant").value, fi = document.getElementById("fInstalador").value, fil = document.getElementById("fIlla").value;
   const fe = document.getElementById("fEstat").value, fs = document.getElementById("fSev").value;
   const ft = document.getElementById("fTipus").value, amagar = document.getElementById("fOcultarTractats").checked;
 
   filtrades = dades.filter(p => {
     if (fv && (p.vigilant || "(sense vigilant)") !== fv) return false;
+    if (fil && (p.illa || "Altres") !== fil) return false;
     if (fi && (p.instalador || "(sense instal·lador)") !== fi) return false;
     const e = estatDe(p);
     if (fe && e !== fe) return false;
@@ -257,11 +263,11 @@ function aplicar(){
 }
 
 function pintarResum(){
-  const c = {pendent:0, reobert:0, seguiment:0, tractat:0}; let crit = 0;
-  dades.forEach(p => { c[estatDe(p)]++; if (p.sev === 2 && estatDe(p) !== "tractat") crit++; });
+  const c = {ok:0, pendent:0, reobert:0, seguiment:0, tractat:0}; let crit = 0, amb = 0;
+  dades.forEach(p => { c[estatDe(p)]++; if (p.issues.length) amb++; if (p.sev === 2 && estatDe(p) !== "tractat") crit++; });
   const x = (k, n, t) => '<div class="xip ' + (filtreResum===k?"actiu":"") + '" onclick="triarResum(\'' + k + '\')"><b>' + n + '</b><span>' + t + '</span></div>';
   document.getElementById("resum").innerHTML =
-    x("", dades.length, "Total amb incidències") + x("pendent", c.pendent + c.reobert, "Per revisar") +
+    x("", dades.length, "Total pous") + x("ok", c.ok, "Sense incidències") + x("pendent", c.pendent + c.reobert, "Per revisar") +
     x("seguiment", c.seguiment, "En seguiment") + x("tractat", c.tractat, "Tractats") +
     '<div class="xip" style="cursor:default;"><b style="color:var(--danger)">' + crit + '</b><span>Crítics oberts</span></div>';
 }
@@ -277,9 +283,10 @@ function targetaHTML(p){
   const badgeEstat = e==="tractat" ? '<span class="badge ok">' + esc(ESTAT_TXT[p.mark.estat]) + '</span>'
     : e==="reobert" ? '<span class="badge reob">Reoberta: problema nou</span>'
     : e==="seguiment" ? '<span class="badge seg">👀 En seguiment</span>'
+    : e==="ok" ? ''
     : '<span class="badge">Pendent</span>';
-  const sev = p.sev===2 ? '<span class="badge crit">Crític</span>' : '<span class="badge avis">Avís</span>';
-  const inc = p.issues.slice().sort((a,b)=>b.sev-a.sev).map(i => '<li class="s' + i.sev + '">' + esc(i.msg) + (p.nousIssues && p.nousIssues.indexOf(i.code)!==-1 ? ' <b style="color:var(--danger)">(nou)</b>' : '') + '</li>').join("");
+  const sev = p.sev===2 ? '<span class="badge crit">Crític</span>' : p.sev===1 ? '<span class="badge avis">Avís</span>' : '<span class="badge ok">Sense incidències</span>';
+  const inc = !p.issues.length ? '<li style="color:var(--ok)">✔ Cap incidència detectada</li>' : p.issues.slice().sort((a,b)=>b.sev-a.sev).map(i => '<li class="s' + i.sev + '">' + esc(i.msg) + (p.nousIssues && p.nousIssues.indexOf(i.code)!==-1 ? ' <b style="color:var(--danger)">(nou)</b>' : '') + '</li>').join("");
   const nota = p.mark ? '<div class="nota"><b>' + esc(ESTAT_TXT[p.mark.estat]||p.mark.estat) + '</b> · ' + esc(p.mark.usuari||"?") + ' · ' + esc((p.mark.data||"").slice(0,16).replace("T"," ")) + (p.mark.nota ? '<br>' + esc(p.mark.nota) : '') + '</div>' : '';
   const nivell = (!p.mark && p.nivell) ? '<div class="nota">A nivell consta com a <b>' + esc(p.nivell.estat) + '</b>' + (p.nivell.nota ? ' · ' + esc(p.nivell.nota) : '') + '</div>' : '';
   const hist = (p.historial && p.historial.length > 1) ? '<details class="historial"><summary>Historial (' + p.historial.length + ')</summary>' +
@@ -288,7 +295,7 @@ function targetaHTML(p){
   return '<div class="' + cls + '" id="t-' + ids + '"><div class="cap">' +
     '<input type="checkbox" class="sel" ' + (seleccio.has(p.pozo)?"checked":"") + ' onchange="alternarSel(\'' + ids + '\',this.checked)">' +
     '<span class="codi">' + ids + '</span>' + sev + badgeEstat +
-    '<span class="meta">' + (p.vigilant ? '👷 Vigilant: ' + esc(p.vigilant) : 'Sense vigilant') + (p.instalador ? ' · Instal·lador: ' + esc(p.instalador) : '') + (p.estado ? ' · ' + esc(p.estado) : '') + '</span></div>' +
+    '<span class="meta">' + (p.vigilant ? '👷 Vigilant: ' + esc(p.vigilant) : 'Sense vigilant') + (p.instalador ? ' · Instal·lador: ' + esc(p.instalador) : '') + (p.estado ? ' · ' + esc(p.estado) : '') + (p.illa ? ' · ' + esc(p.illa) : '') + '</span></div>' +
     '<ul class="incidencies">' + inc + '</ul>' + nota + nivell +
     '<div class="accions">' +
     '<button class="btn" onclick="obrirMarca([\'' + ids + '\'],\'verificat\')">✅ Verificat</button>' +
@@ -330,6 +337,7 @@ function colorPou(p){
   const e = estatDe(p);
   if (e === "tractat") return "#1F8A4C";
   if (e === "seguiment") return "#2563AF";
+  if (e === "ok") return "#7FB48F";
   return p.sev === 2 ? "#B3261E" : "#B7791F";
 }
 function pintarMapa(){
@@ -341,7 +349,7 @@ function pintarMapa(){
     if (isNaN(lat) || isNaN(lon)) return;
     const m = L.circleMarker([lat, lon], {radius:8, color:"#fff", weight:2, fillColor:colorPou(p), fillOpacity:.95});
     const ids = esc(p.pozo);
-    m.bindPopup('<b>' + ids + '</b> ' + (p.sev===2?'🔴':'🟠') + '<br>' + (p.vigilant ? '👷 Vigilant: ' + esc(p.vigilant) + '<br>' : '') + (p.instalador ? '🔧 Instal·lador: ' + esc(p.instalador) + '<br>' : '') +
+    m.bindPopup('<b>' + ids + '</b> ' + (p.sev===2?'🔴':p.sev===1?'🟠':'🟢') + '<br>' + (p.vigilant ? '👷 Vigilant: ' + esc(p.vigilant) + '<br>' : '') + (p.instalador ? '🔧 Instal·lador: ' + esc(p.instalador) + '<br>' : '') +
       p.issues.slice(0,3).map(i => esc(i.msg)).join('<br>') + (p.issues.length>3 ? '<br>… +' + (p.issues.length-3) : '') +
       '<div style="margin-top:6px;"><a href="https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lon + '&travelmode=driving" target="_blank" rel="noopener" style="font-weight:700;color:#0E7C86;">🧭 Com arribar-hi</a></div>' +
       '<div class="pop-btns"><button onclick="obrirMarca([\'' + ids + '\'],\'verificat\')">✅</button>' +
@@ -412,7 +420,7 @@ async function confirmarMarca(){
 
 function exportarCSV(){
   const files = [["Pou","DevEUI","Vigilant","Instal·lador","Gravetat","Estat","Nota","Revisat per","Data revisió","Problemes"]];
-  filtrades.forEach(p => files.push([p.pozo, p.eui, p.vigilant, p.instalador, p.sev===2?"Crític":"Avís", estatDe(p),
+  filtrades.forEach(p => files.push([p.pozo, p.eui, p.vigilant, p.instalador, p.sev===2?"Crític":p.sev===1?"Avís":"Sense incidències", estatDe(p),
     p.mark?p.mark.nota:"", p.mark?p.mark.usuari:"", p.mark?p.mark.data:"", p.issues.map(i=>i.msg).join(" | ")]));
   const csv = files.map(f => f.map(v => '"' + String(v==null?"":v).replace(/"/g,'""') + '"').join(";")).join("\r\n");
   const a = document.createElement("a");
