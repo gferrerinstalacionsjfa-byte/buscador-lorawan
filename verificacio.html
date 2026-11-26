@@ -130,6 +130,7 @@ main{max-width:1200px;margin:auto;padding:18px 20px 60px;}
     <select id="fTipus" onchange="aplicar()"></select>
     <label style="font-size:13px;"><input type="checkbox" id="fAgrupar" checked onchange="aplicar()" style="min-width:0;"> Agrupar per vigilant</label>
     <label style="font-size:13px;"><input type="checkbox" id="fOcultarTractats" onchange="aplicar()" style="min-width:0;"> Amagar tractats</label>
+    <label style="font-size:13px;"><input type="checkbox" id="fOcultarOk" onchange="aplicar()" style="min-width:0;"> Amagar sense incidències</label>
     <span class="contador" id="contador"></span>
   </div>
 
@@ -236,7 +237,7 @@ function aplicar(){
   const q = document.getElementById("fCerca").value.trim().toLowerCase();
   const fv = document.getElementById("fVigilant").value, fi = document.getElementById("fInstalador").value, fil = document.getElementById("fIlla").value;
   const fe = document.getElementById("fEstat").value, fs = document.getElementById("fSev").value;
-  const ft = document.getElementById("fTipus").value, amagar = document.getElementById("fOcultarTractats").checked;
+  const ft = document.getElementById("fTipus").value, amagar = document.getElementById("fOcultarTractats").checked, amagarOk = document.getElementById("fOcultarOk").checked;
 
   filtrades = dades.filter(p => {
     if (fv && (p.vigilant || "(sense vigilant)") !== fv) return false;
@@ -246,6 +247,7 @@ function aplicar(){
     if (fe && e !== fe) return false;
     if (filtreResum && e !== filtreResum) return false;
     if (amagar && e === "tractat") return false;
+    if (amagarOk && !p.issues.length) return false;
     if (fs && String(p.sev) !== fs) return false;
     if (ft && !p.issues.some(i => i.code === ft)) return false;
     if (q){
