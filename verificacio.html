@@ -203,7 +203,7 @@ async function carregar(forcar){
     const r = await fetch(url);
     const j = await r.json();
     if (!j.ok) throw new Error(j.mensaje || "Error");
-    dades = j.pous;
+    dades = j.pous.filter(p => /^instalado$/i.test(String(p.estado || "").trim())); // només instal·lats
     const av = document.getElementById("avisos");
     av.innerHTML = j.senseLectures
       ? '<div class="avis">⚠️ No s\'han pogut llegir les lectures de nivell (' + esc(j.errorLectures||"") + '). Només es mostren les incidències que surten del full; les de comunicació, errors i bateria no es poden calcular ara.</div>'
